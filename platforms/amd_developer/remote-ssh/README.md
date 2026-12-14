@@ -1,5 +1,13 @@
 # AMD Radeon Cloud：远程 SSH 与开发环境
 
+## 2026-12-13：全球站账号被禁用（当前状态）
+
+- 账号 25248（code12ab@gmail.com）无通知被 disabled（控制台：「This account has been disabled」）；实例终止，`/workspace` PVC 上 LIBERO×SmolVLA 的 checkpoint、评测结果、bootstrap 环境全部丢失（持久盘只在全球站有，大陆站没有）。
+- `rcc` token 同时失效（"Invalid or expired"），SSH `Connection refused`。禁用窗口在 13:21–16:20（本地）之间，训练预计完成（14:31）之后。
+- 16:31 已邮件申诉 `engineer_amd@arcedm365.com.cn`，回复「已收到，与站点团队核查中」。
+- 判断：全球站 credit 活动 2026-11-23 已结束，12-08 的 255 积分是一次性例外；本次禁用大概率是活动结束后的批量清理，自动化脚本（高频轮询/连续 create-delete）是否有影响未知。
+- 后续：正式实验迁中国站（notebook-only，无 SSH）；大陆站无持久盘 → **一次跑完、当天导出**。GPU 横向对比见 [GPU_Instance.md](../../../GPU_Instance.md)。
+
 ## 装包先换源，不要先上代理（2026-11-01）
 
 **绝大多数"下载卡住 / timed out"不需要反向代理，换镜像源就够了。** 平台白名单只放行了 PyPI 的索引域，真正下发 wheel 的 `files.pythonhosted.org` 被压到 43 KB/s：
