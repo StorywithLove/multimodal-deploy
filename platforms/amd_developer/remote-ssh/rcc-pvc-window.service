@@ -1,0 +1,12 @@
+[Unit]
+Description=Radeon Cloud PVC-only launch window on 2026-11-03
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opc
+Group=opc
+UMask=0077
+ExecStart=/opt/rcc-probe/venv/bin/python /opt/rcc-probe/rcc_pvc_window.py
+TimeoutStartSec=570

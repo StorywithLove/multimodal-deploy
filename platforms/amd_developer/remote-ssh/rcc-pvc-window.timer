@@ -1,0 +1,10 @@
+[Unit]
+Description=18 Radeon Cloud PVC-only checks on 2026-11-03 Beijing time
+
+[Timer]
+OnCalendar=2026-11-03 07..09:00,10,20,30,40,50:00 Asia/Shanghai
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
