@@ -1,8 +1,47 @@
 ﻿# ModelScope NVIDIA 实例：Tailscale 与 SSH
 
+## 0. 安全规则（2026-12-15）：免费实例只用网页，停用远程 SSH
+
+2026-12-15 平台弹出提示：
+
+> Notebook 使用温馨提示：免费 Notebook 为共享资源，为保障资源的合理使用，请勿远程调用 Notebook。违规使用可能触发账号封禁。
+
+据此把规则定死：
+
+1. **免费 Notebook 只通过网页交互**：JupyterLab 或网页版 VS Code（WebIDE）。不再在实例内常驻 Tailscale + 自建 sshd，也不做端口转发、反向隧道或对外服务。
+2. **自建 `127.0.0.1:2223` sshd 加 Tailscale Serve，就是“非官方 SSH 接口”**，正是这条规则针对的远程调用方式。技术上能通不代表允许，免费额度账号上一律不用。
+3. 需要编辑时在网页 WebIDE 打开 `/mnt/workspace`；代码用 Git 管理，长任务用 `tmux`，结果当天导出——免费实例随时可能被回收。
+4. 本文第 1、2 节的 Tailscale/SSH 步骤只作历史技术记录和排障参考，**不再作为操作建议**。
+5. 2026-12-13 AMD 全球站账号被禁用（无预警、无理由），与远程调用是否相关无法证实；但两者同属免费算力，统一按同一标准对待：不远程调用、不绕过平台网络限制、不脚本化高频创建/删除实例。
+
+### 补充：2026-12-15 实测 Tailscale 控制面不可达
+
+本次在实例内按第 2 节排查连接时，发现**从 ModelScope 实例内部无法访问 Tailscale 控制面**。这是停用远程 SSH 之外的另一条独立证据；即使以后要排查，也不要反复尝试在实例内重新登录 Tailscale。
+
+实例内 WebIDE 终端实测：
+
+| 检查 | 结果 | 含义 |
+| --- | --- | --- |
+| `getent ahostsv4 controlplane.tailscale.com` | 返回 192.200.0.102–112 一批连续 IP | 更像平台 DNS 拦截/保留地址池；解析成功不代表 TCP 可达 |
+| `curl -4 -I --connect-timeout 10 https://controlplane.tailscale.com/key?v=148` | `curl (28)`，443 连接超时 | TCP 443 不通，登录、续期、拉取 DERP 列表都会卡住 |
+| `env \| grep -i proxy` | 只有 `MODELSCOPE_NOTEBOOK_PROXY_URL=...proxy-{port}...` | 这是 DSW 端口网关的 URL 模板，不是 `HTTP_PROXY`/`HTTPS_PROXY`；设成代理无效 |
+| `ping baidu.com` | 国内 ICMP 通（约 40 ms） | 只证明基础出网，不证明 HTTPS 443 到任意域名可用 |
+
+判断与做法：
+
+1. 先执行 `./tailscale_1.104.2_amd64/tailscale --socket="$PWD/tailscaled.sock" status`：若仍显示已登录并经 DERP 连接，本地 Remote-SSH 可能照用，上述 curl 失败只是诊断项；若 `Logged out` / `Needs login`，则控制面被阻断，预授权 auth key 也绕不过，不要重试登录。
+2. **首选：在 ModelScope 网页打开实例的 WebIDE（浏览器版 VS Code）直接编辑和运行**。打开 `/mnt/workspace` 作为工作区，代码用 Git 管理，长任务用 `tmux`，不要依赖页面会话。
+3. 只有确实需要本地 Remote-SSH 时再走第 1、2 节恢复流程，或尝试 DSW ProxyClient（需 PAI 控制台可见实例；此前实测返回 `Get proxy url failed`）。
+4. 不要把 `MODELSCOPE_NOTEBOOK_PROXY_URL` 当 HTTP 代理；8000 端口网关只解决 HTTP 服务，不转发 SSH。
+5. AMD 实例的出口白名单/隧道经验属于另一个平台，不能直接套用。
+
+此前没有 `controlplane.tailscale.com:443` 超时的直接记录；相邻线索见第 1 节网络说明、`llama.cpp` 记录中的代理下载，以及 GPU 横向对比中各实例网络条件不同的说明。
+
 本文记录本机 Windows 连接 ModelScope 临时 GPU 容器的配置与重启恢复。当前 A10 实例已验证公钥 SSH 登录和 SCP 小文件上传及 SHA-256 一致；Tailscale 使用 DERP 中继，尚未建立直连。SFTP 和 SSH 端口转发尚未完成端到端验证。
 
-## 1. 前期 Tailscale 部署
+## 1. 前期 Tailscale 部署（历史记录）
+
+> **2026-12-15 起不再使用。** 以下方案在免费实例上属于平台禁止的“远程调用 Notebook”，保留仅为记录原理和排障线索；当前操作方式见第 0 节。
 
 参考 [ModelScope 社区教程](https://www.modelscope.cn/posts/435314)和 [Tailscale 用户态网络文档](https://tailscale.com/docs/concepts/userspace-networking)。方案是本机与实例加入同一 tailnet，实例以用户态运行 Tailscale Serve，将私有端口 2222 转发到仅监听 `127.0.0.1:2223` 的独立 OpenSSH 服务。该入口不是 ModelScope 官方 SSH 接口，不修改实例原有 22 端口。
 
